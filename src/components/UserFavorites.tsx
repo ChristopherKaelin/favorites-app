@@ -15,6 +15,7 @@ import {
 import type { UserCategory, UserLink } from '../lib/userFavorites'
 import { filterLinks } from '../lib/searchLinks'
 import { nextSortOrder } from '../lib/sortOrder'
+import { waitForDemoReset } from '../lib/demoReset'
 import { useAuth } from '../context/AuthContext'
 import { LinkIcon } from './LinkIcon'
 import { IconButton } from './IconButton'
@@ -88,7 +89,16 @@ export function UserFavorites() {
   useEffect(() => {
     let cancelled = false
 
-    fetchUserFavorites()
+    // Only the demo waits, so an old demo error can't block a real account.
+    const resetDone = isDemo ? waitForDemoReset() : Promise.resolve(null)
+
+    resetDone
+      .then((resetError) => {
+        if (resetError) {
+          throw new Error(resetError)
+        }
+        return fetchUserFavorites()
+      })
       .then((data) => {
         if (!cancelled) {
           setCategories(data)

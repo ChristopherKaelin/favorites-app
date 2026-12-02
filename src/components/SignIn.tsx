@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase, setAuthPersistence } from '../lib/supabase'
 import { trackDemoClick } from '../lib/publicClickTracking'
+import { beginDemoReset } from '../lib/demoReset'
 
 const DEMO_EMAIL = 'demo@christopherkaelin.com'
 const DEMO_PASSWORD = 'D3mo@Chr1sKa3l1n'
@@ -18,25 +19,33 @@ export function SignIn() {
 
     setAuthPersistence(signInEmail !== DEMO_EMAIL)
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: signInEmail,
-      password: signInPassword,
-    })
+    // Must start before sign-in: UserFavorites can mount before it returns.
+    const finishReset =
+      signInEmail.toLowerCase() === DEMO_EMAIL ? beginDemoReset() : null
+    let resetMessage: string | null = null
 
-    if (error) {
-      setLoading(false)
-      setError(error.message)
-      return
-    }
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: signInEmail,
+        password: signInPassword,
+      })
 
-    if (data.user?.email === DEMO_EMAIL) {
-      const { error: resetError } = await supabase.rpc('reset_demo_data')
-      if (resetError) {
-        setError(`Signed in, but couldn't reset demo data: ${resetError.message}`)
+      if (error) {
+        setError(error.message)
+        return
       }
-    }
 
-    setLoading(false)
+      if (data.user?.email === DEMO_EMAIL) {
+        const { error: resetError } = await supabase.rpc('reset_demo_data')
+        if (resetError) {
+          resetMessage = `Signed in, but couldn't reset demo data: ${resetError.message}`
+        }
+      }
+    } finally {
+      // Always release the wait, or the favorites page would load forever.
+      finishReset?.(resetMessage)
+      setLoading(false)
+    }
   }
 
   const handleSubmit = async (e: React.SubmitEvent<HTMLFormElement>) => {
